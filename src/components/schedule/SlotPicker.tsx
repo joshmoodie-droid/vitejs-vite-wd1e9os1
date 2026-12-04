@@ -16,6 +16,9 @@ const WHEN_OPTIONS = ["As soon as possible", "Before working hours", "After work
 export type WhenValue = {
   slotStart: string; // ISO timestamp of the chosen 2-hour slot, or ""
   afterHours: boolean;
+  // True when the picker chose after-hours itself, because the tapped day has no
+  // business-hours times. Tapping a day that does have them goes back.
+  afterHoursAuto: boolean;
   afterHoursDate: string; // YYYY-MM-DD
   afterHoursWhen: string;
 };
@@ -66,6 +69,8 @@ export function SlotPicker({
   }, [supplierId, month.y, month.m, today]);
 
   const biz = !value.afterHours;
+  // Keep showing the business-hours calendar unless the customer asked for after-hours.
+  const bizCalendar = biz || value.afterHoursAuto;
   const stepMonth = (delta: number) => {
     const d = new Date(month.y, month.m + delta, 1);
     if (new Date(d.getFullYear(), d.getMonth() + 1, 0) < today) return;
@@ -74,17 +79,17 @@ export function SlotPicker({
 
   const setMode = (afterHours: boolean) => {
     setPicked("");
-    onChange({ afterHours, slotStart: "", afterHoursDate: "" });
+    onChange({ afterHours, afterHoursAuto: false, slotStart: "", afterHoursDate: "" });
   };
 
   const pickDay = (key: string, hasSlots: boolean) => {
     setPicked(key);
-    if (biz && !hasSlots) {
-      onChange({ afterHours: true, slotStart: "", afterHoursDate: key });
-    } else if (biz) {
-      onChange({ slotStart: "" });
-    } else {
+    if (!bizCalendar) {
       onChange({ afterHoursDate: key, slotStart: "" });
+    } else if (hasSlots) {
+      onChange({ afterHours: false, afterHoursAuto: false, afterHoursDate: "", slotStart: "" });
+    } else {
+      onChange({ afterHours: true, afterHoursAuto: true, afterHoursDate: key, slotStart: "" });
     }
   };
 
@@ -135,15 +140,17 @@ export function SlotPicker({
           const date = new Date(month.y, month.m, i + 1);
           const key = dateKey(date);
           const past = date < today;
+          const loaded = slots[key] !== undefined; // an unloaded day must not look like a day with no times
           const list = slots[key] ?? [];
           const hasSlots = list.length > 0;
           const full = hasSlots && list.every((s) => !s.free);
           const selected = picked === key;
           let cls = "border-neutral-700 text-white hover:border-orange-500";
-          let disabled = past;
+          let disabled = past || !loaded;
           if (past) cls = "border-neutral-900 text-neutral-700 cursor-default";
-          else if (biz && full) { cls = "border-neutral-800 text-neutral-600 line-through cursor-default"; disabled = true; }
-          else if (biz && !hasSlots) cls = "border-dashed border-neutral-700 text-neutral-500 hover:border-orange-500";
+          else if (!loaded) cls = "border-neutral-800 text-neutral-600 cursor-default";
+          else if (bizCalendar && full) { cls = "border-neutral-800 text-neutral-600 line-through cursor-default"; disabled = true; }
+          else if (bizCalendar && !hasSlots) cls = "border-dashed border-neutral-700 text-neutral-500 hover:border-orange-500";
           if (selected) cls = "bg-orange-500 border-orange-500 text-black font-semibold";
           return (
             <button key={key} type="button" disabled={disabled} onClick={() => pickDay(key, hasSlots)}
@@ -155,7 +162,7 @@ export function SlotPicker({
         })}
       </div>
       <p className="text-[11px] text-neutral-500 mt-2">
-        {biz
+        {bizCalendar
           ? "Dashed days have no business-hours times, so they're after hours. Crossed-out days are full."
           : "Pick any day from today."}{" "}
         Times are Queensland time ({SCHEDULE_TIMEZONE.split("/")[1]}).
@@ -173,7 +180,7 @@ export function SlotPicker({
                 const on = value.slotStart === s.start;
                 return (
                   <button key={s.start} type="button" disabled={!s.free}
-                    onClick={() => onChange({ slotStart: s.start, afterHours: false, afterHoursDate: "" })}
+                    onClick={() => onChange({ slotStart: s.start, afterHours: false, afterHoursAuto: false, afterHoursDate: "" })}
                     className={`py-2.5 rounded-lg border text-sm transition-colors ${
                       on ? "bg-orange-500 border-orange-500 text-black font-semibold"
                       : s.free ? "border-neutral-700 text-white hover:border-orange-500"

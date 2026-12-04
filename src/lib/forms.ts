@@ -28,7 +28,7 @@ export function emptyBookingForm() {
     urgency: "standard", location: "", selectedSupplierId: "",
     name: "", phone: "", email: "", preferredTime: "", notes: "", photoUrl: "", photos: [],
     // When: a held 2-hour slot (ISO time), or an after-hours callout on a chosen day.
-    slotStart: "", afterHours: false, afterHoursDate: "", afterHoursWhen: "As soon as possible",
+    slotStart: "", afterHours: false, afterHoursAuto: false, afterHoursDate: "", afterHoursWhen: "As soon as possible",
     // True when the supplier's slots couldn't be loaded, so no time is required.
     timeOptional: false,
   };

@@ -57,6 +57,51 @@ test("booking wizard opens", async ({ page }) => {
   await expect(page.getByText(/Step 1 of 3/)).toBeVisible();
 });
 
+test("booking calendar leaves after-hours again when a business day is tapped", async ({ page }) => {
+  // Fake the free times (9 am Queensland time, Monday to Friday) so the test
+  // doesn't depend on what's booked or configured in staging. Nothing is sent.
+  await page.route("**/rest/v1/rpc/available_slots", async (route) => {
+    const { p_from, p_to } = route.request().postDataJSON();
+    const rows: { slot_start: string; slot_end: string; free: boolean }[] = [];
+    for (let t = Date.parse(p_from); t <= Date.parse(p_to); t += 864e5) {
+      const d = new Date(t);
+      if (d.getUTCDay() === 0 || d.getUTCDay() === 6) continue;
+      const day = d.toISOString().slice(0, 10);
+      rows.push({ slot_start: `${day}T09:00:00+10:00`, slot_end: `${day}T11:00:00+10:00`, free: true });
+    }
+    await route.fulfill({ json: rows });
+  });
+
+  await page.goto("/");
+  await page.getByRole("button", { name: /Book a Field Service Job/ }).click();
+  await page.locator("select").nth(0).selectOption({ index: 1 });
+  await page.locator("select").nth(1).selectOption({ index: 1 });
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByPlaceholder("Full address or suburb where the job is").fill("Maroochydore");
+  await page.getByRole("button", { name: /^Supplier 1/ }).click();
+
+  // Work in next month, so a weekend and a weekday are both still ahead.
+  await page.getByRole("button", { name: "Next month" }).click();
+  const next = new Date(new Date().getFullYear(), new Date().getMonth() + 1, 1);
+  const month = next.toLocaleString("en-US", { month: "long" });
+  const first = (weekday: number) => 1 + ((weekday - next.getDay() + 7) % 7);
+  const saturday = page.getByRole("button", { name: `${first(6)} ${month}`, exact: true });
+  const monday = page.getByRole("button", { name: `${first(1)} ${month}`, exact: true });
+  const afterHoursNote = page.getByText(/After hours means outside/);
+
+  await saturday.click();
+  await expect(afterHoursNote).toBeVisible();
+  await monday.click();
+  await expect(afterHoursNote).toHaveCount(0);
+  await expect(page.getByText("Choose a time")).toBeVisible();
+
+  // Asking for after-hours on purpose still sticks, on any day.
+  await page.getByRole("button", { name: "After-hours callout" }).click();
+  await monday.click();
+  await expect(afterHoursNote).toBeVisible();
+  await expect(page.getByText("Roughly when on that day?")).toBeVisible();
+});
+
 test("maintenance register link asks a signed-out visitor to sign in", async ({
   page,
 }) => {

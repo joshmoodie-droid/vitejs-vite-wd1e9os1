@@ -697,7 +697,7 @@ export function BookingFlow({ customer, suppliers, pricingBySupplier, quotes, on
                 <button
                   type="button"
                   key={pq.supplierId}
-                  onClick={() => { if (!selected) setForm((f) => ({ ...f, selectedSupplierId: pq.supplierId, slotStart: "", afterHoursDate: "", timeOptional: false })); }}
+                  onClick={() => { if (!selected) setForm((f) => ({ ...f, selectedSupplierId: pq.supplierId, slotStart: "", afterHoursDate: "", afterHours: f.afterHoursAuto ? false : f.afterHours, afterHoursAuto: false, timeOptional: false })); }}
                   className={`w-full rounded-lg px-4 py-3 border transition-colors ${
                     selected ? "border-orange-500 bg-orange-500/10" : "border-transparent bg-black/30 hover:border-neutral-700"
                   }`}
@@ -725,7 +725,7 @@ export function BookingFlow({ customer, suppliers, pricingBySupplier, quotes, on
             <SlotPicker
               supplierId={form.selectedSupplierId}
               afterHoursFee={pricingBySupplier[form.selectedSupplierId]?.afterHoursFee ?? 150}
-              value={{ slotStart: form.slotStart, afterHours: form.afterHours, afterHoursDate: form.afterHoursDate, afterHoursWhen: form.afterHoursWhen }}
+              value={{ slotStart: form.slotStart, afterHours: form.afterHours, afterHoursAuto: form.afterHoursAuto, afterHoursDate: form.afterHoursDate, afterHoursWhen: form.afterHoursWhen }}
               onChange={(patch) => { setForm((f) => ({ ...f, ...patch })); setErrors((e) => ({ ...e, when: undefined })); }}
               onUnavailable={(u) => setForm((f) => (f.timeOptional === u ? f : { ...f, timeOptional: u }))}
               error={errors.when}
