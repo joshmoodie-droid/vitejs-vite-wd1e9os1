@@ -15,7 +15,8 @@ export function AdminSuppliers({ suppliers, pricingBySupplier, onSavePricing, on
       <div className="space-y-4 mb-6">
         {suppliers.map((s) => (
           <AdminSupplierRow
-            key={s.id} supplier={s} pricing={pricingBySupplier[s.id]}
+            // remount when the contact details arrive, so the boxes pick them up
+            key={`${s.id}:${s.contactsKnown}`} supplier={s} pricing={pricingBySupplier[s.id]}
             onSavePricing={(next) => onSavePricing(s.id, next)}
             onUpdate={(fields) => onUpdateSupplier(s.id, fields)}
             onDelete={() => onDeleteSupplier(s.id)}
@@ -43,7 +44,9 @@ function AdminSupplierRow({ supplier, pricing, onSavePricing, onUpdate, onDelete
   const [pricingOpen, setPricingOpen] = useState(false);
 
   const save = async () => {
-    const ok = await onUpdate({ companyName, serviceArea, contactEmail, contactPhone });
+    // never save blank boxes over contact details that didn't load
+    const contacts = supplier.contactsKnown ? { contactEmail, contactPhone } : {};
+    const ok = await onUpdate({ companyName, serviceArea, ...contacts });
     if (ok === false) return; // App has already shown why
     setSavedMsg("Saved");
     setTimeout(() => setSavedMsg(""), 1500);
@@ -65,12 +68,15 @@ function AdminSupplierRow({ supplier, pricing, onSavePricing, onUpdate, onDelete
           <input className={inputClass()} value={serviceArea} onChange={(e) => setServiceArea(e.target.value)} />
         </Field>
         <Field label="Contact phone">
-          <input className={inputClass()} value={contactPhone} onChange={(e) => setContactPhone(e.target.value)} />
+          <input className={inputClass()} value={contactPhone} disabled={!supplier.contactsKnown} onChange={(e) => setContactPhone(e.target.value)} />
         </Field>
         <Field label="Contact email" hint="Used for the supplier's magic-link login">
-          <input className={inputClass()} value={contactEmail} onChange={(e) => setContactEmail(e.target.value)} />
+          <input className={inputClass()} value={contactEmail} disabled={!supplier.contactsKnown} onChange={(e) => setContactEmail(e.target.value)} />
         </Field>
       </div>
+      {!supplier.contactsKnown && (
+        <p role="alert" className="text-amber-400 text-xs mb-3">Contact details didn't load, so they can't be changed here. Refresh the page to try again.</p>
+      )}
       <div className="flex items-center gap-2 flex-wrap">
         <button onClick={save} className="bg-orange-500 hover:bg-orange-600 text-black font-bold px-4 py-2 rounded-lg text-sm transition-colors">Save</button>
         {savedMsg && <span className="text-xs text-emerald-400 font-semibold">{savedMsg}</span>}

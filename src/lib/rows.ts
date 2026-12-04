@@ -1,7 +1,8 @@
 // Supabase row <-> app-shape mapping. Pure, extracted verbatim from App.tsx.
 
-export function supplierFromRow(r) {
-  return { id: r.id, companyName: r.company_name, serviceArea: r.service_area || "", contactEmail: r.contact_email, contactPhone: r.contact_phone, createdAt: r.created_at };
+// `contact` is only there for the admin / the supplier themself (lib/suppliers).
+export function supplierFromRow(r, contact?: { contactEmail: string; contactPhone: string }) {
+  return { id: r.id, companyName: r.company_name, serviceArea: r.service_area || "", contactEmail: contact?.contactEmail, contactPhone: contact?.contactPhone, contactsKnown: !!contact, createdAt: r.created_at };
 }
 export function pricingFromRow(r) {
   return { hose: r.hose || {}, fitting: r.fitting || {}, labourBase: r.labour_base, crimpCharge: r.crimp_charge, travelBase: r.travel_base, calloutFee: r.callout_fee, labourHourlyRate: r.labour_hourly_rate, deliveryFee: r.delivery_fee, auditFee: r.audit_fee, auditFeePerMachine: r.audit_fee_per_machine, afterHoursFee: r.after_hours_fee };
