@@ -20,6 +20,7 @@
 //   - supplier calendar functions (supplier_slots, block_time, release_block, move_booking, arrange_time) -> not callable by anon (0027)
 //   - appointments -> no anon access; anon can list free slots and book one, and a second booking
 //     of the same slot is refused (0026)
+//   - public_holidays -> anon can read, not write; a public holiday offers and accepts no slot (0028)
 //   - the `photos` storage bucket: no anon upload, no public reads (0014)
 //
 // Run: `npm run test:rls`. Needs VITE_SUPABASE_URL + VITE_SUPABASE_ANON_KEY
@@ -467,6 +468,52 @@ if (realSupplier) {
       body: JSON.stringify(body),
     });
     check(`anon cannot call ${fn}`, !res.ok, `${fn} answered ${res.status} for anon`);
+  }
+}
+
+// --- 14. public holidays: readable, not writable, never bookable (0028) ------
+{
+  const res = await api(`/public_holidays?select=day,from_hour&order=day`);
+  let days = [];
+  try { days = await res.json(); } catch { /* non-JSON */ }
+  check("anon can read public holidays", res.ok && Array.isArray(days) && days.length > 0, `public_holidays answered ${res.status}`);
+
+  const insert = await api(`/public_holidays`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ day: "2031-06-17", name: marker }),
+  });
+  check("anon cannot add a public holiday", !insert.ok, `insert answered ${insert.status} for anon`);
+
+  // the next whole-day holiday on a weekday that is still inside the booking window
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "Australia/Brisbane" });
+  const until = new Date(Date.now() + 50 * 86400000).toISOString().slice(0, 10);
+  const holiday = (Array.isArray(days) ? days : []).find(
+    (d) => d.from_hour === 0 && d.day > today && d.day <= until && ![0, 6].includes(new Date(d.day).getUTCDay()),
+  );
+  if (!holiday || !realSupplier) {
+    console.log("  (no weekday public holiday in the next 50 days: slot refusal not exercised this run)");
+  } else {
+    const slots = await api(`/rpc/available_slots`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ p_supplier_id: realSupplier.id, p_from: holiday.day, p_to: holiday.day }),
+    });
+    let list = null;
+    try { list = await slots.json(); } catch { /* non-JSON */ }
+    check("a public holiday offers no slots", slots.ok && Array.isArray(list) && list.length === 0, `${holiday.day}: ${JSON.stringify(list)?.slice(0, 160)}`);
+
+    const book = await api(`/rpc/create_booking`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        r: { id: `${marker}-holiday`, request_type: "booking", status: "open", location: "rls-check", name: marker, selected_supplier_id: realSupplier.id },
+        p_slot_start: `${holiday.day}T09:00:00+10:00`,
+      }),
+    });
+    let body = null;
+    try { body = await book.json(); } catch { /* non-JSON */ }
+    check("a public holiday can't be booked as business hours", !book.ok && /no longer available/.test(body?.message ?? ""), `got ${book.status}, ${JSON.stringify(body)?.slice(0, 160)}`);
   }
 }
 

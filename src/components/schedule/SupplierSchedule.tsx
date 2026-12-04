@@ -7,7 +7,7 @@ import { Fragment, useEffect, useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import {
   DAY_NAMES, SLOT_HOURS, defaultSchedule, formatHour, leftoverHours, loadSchedule, saveSchedule,
-  scheduleProblem, slotsForHours, weekdayIndex, dateKey, type Schedule,
+  scheduleProblem, slotsForHours, weekdayIndex, dateKey, loadHolidays, type Holiday, type Schedule,
 } from "../../lib/schedule";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -28,6 +28,7 @@ export function SupplierSchedule({ supplierId, afterHoursFee }: { supplierId: st
   const [saved, setSaved] = useState<Schedule | null>(null);
   const [draft, setDraft] = useState<Schedule | null>(null);
   const [loadError, setLoadError] = useState("");
+  const [holidays, setHolidays] = useState<Record<string, Holiday>>({});
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [today] = useState(() => { const t = new Date(); t.setHours(0, 0, 0, 0); return t; });
@@ -40,6 +41,12 @@ export function SupplierSchedule({ supplierId, afterHoursFee }: { supplierId: st
       .catch((e) => { if (!cancelled) setLoadError(e instanceof Error ? e.message : String(e)); });
     return () => { cancelled = true; };
   }, [supplierId]);
+
+  useEffect(() => {
+    let cancelled = false;
+    loadHolidays().then((h) => { if (!cancelled) setHolidays(h); });
+    return () => { cancelled = true; };
+  }, []);
 
   const dirty = useMemo(() => !!draft && !!saved && JSON.stringify(draft) !== JSON.stringify(saved), [draft, saved]);
 
@@ -80,6 +87,11 @@ export function SupplierSchedule({ supplierId, afterHoursFee }: { supplierId: st
 
   // ---- days-off calendar ----
   const first = new Date(month.y, month.m, 1);
+  const monthKey = dateKey(first).slice(0, 7);
+  const monthHolidays = Object.keys(holidays)
+    .filter((k) => k.startsWith(monthKey))
+    .sort()
+    .map((k) => `${Number(k.slice(8))} ${holidays[k].name}${holidays[k].fromHour ? " (evening)" : ""}`);
   const daysInMonth = new Date(month.y, month.m + 1, 0).getDate();
   const lead = weekdayIndex(first);
   const stepMonth = (delta: number) => {
@@ -92,7 +104,7 @@ export function SupplierSchedule({ supplierId, afterHoursFee }: { supplierId: st
       <div className={card}>
         <div className="text-white font-bold mb-1">Working hours</div>
         <p className="text-neutral-500 text-sm mb-4">
-          Customers can book 2-hour slots inside these hours. Anything outside them, on a day that's switched off, or on a day off is an after-hours callout.
+          Customers can book 2-hour slots inside these hours. Anything outside them, on a day that's switched off, on a public holiday or on a day off is an after-hours callout.
         </p>
         {draft.hours.map((h, i) => {
           const n = slotsForHours(h).length;
@@ -126,7 +138,7 @@ export function SupplierSchedule({ supplierId, afterHoursFee }: { supplierId: st
 
       <div className={card}>
         <div className="text-white font-bold mb-1">Days off</div>
-        <p className="text-neutral-500 text-sm mb-4">Tap a day to block it (leave, public holidays). It stops being bookable in normal hours.</p>
+        <p className="text-neutral-500 text-sm mb-4">Tap a day to block it (leave, local show days). It stops being bookable in normal hours. Queensland public holidays are already after hours.</p>
         <div className="max-w-sm">
           <div className="flex items-center justify-between mb-2">
             <button type="button" onClick={() => stepMonth(-1)} aria-label="Previous month" className="p-1.5 text-neutral-400 hover:text-white"><ChevronLeft className="w-4 h-4" /></button>
@@ -142,22 +154,28 @@ export function SupplierSchedule({ supplierId, afterHoursFee }: { supplierId: st
               const off = draft.daysOff.includes(key);
               const past = date < today;
               const closed = !draft.hours[weekdayIndex(date)].on;
+              const holiday = holidays[key];
               return (
                 <button
                   key={key} type="button" disabled={past} onClick={() => toggleDayOff(key)}
                   aria-pressed={off} aria-label={`${date.getDate()} ${MONTHS[month.m]}${off ? ", day off" : ""}`}
-                  className={`h-9 rounded-md text-sm border transition-colors ${
+                  title={holiday?.name}
+                  className={`relative h-9 rounded-md text-sm border transition-colors ${
                     off ? "bg-orange-500 border-orange-500 text-black font-semibold"
                     : past ? "border-neutral-900 text-neutral-700 cursor-default"
                     : closed ? "border-dashed border-neutral-700 text-neutral-500 hover:border-orange-500"
                     : "border-neutral-700 text-white hover:border-orange-500"}`}
                 >
                   {i + 1}
+                  {holiday && !past && <span aria-hidden="true" className={`absolute bottom-1 left-1/2 -translate-x-1/2 h-1 w-1 rounded-full ${off ? "bg-black" : "bg-amber-400"}`} />}
                 </button>
               );
             })}
           </div>
           <p className="text-[11px] text-neutral-500 mt-2">Dashed days are already closed. {draft.daysOff.filter((k) => k >= dateKey(today)).length} upcoming day{draft.daysOff.filter((k) => k >= dateKey(today)).length === 1 ? "" : "s"} off.</p>
+          {monthHolidays.length > 0 && (
+            <p className="text-[11px] text-amber-400/90 mt-1"><span aria-hidden="true">● </span>{monthHolidays.join(" · ")}</p>
+          )}
         </div>
       </div>
 

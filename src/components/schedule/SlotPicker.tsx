@@ -7,7 +7,8 @@
 import { useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import {
-  DAY_NAMES, SCHEDULE_TIMEZONE, dateKey, formatHour, loadSlots, slotDateKey, slotHour, weekdayIndex, type Slot,
+  DAY_NAMES, SCHEDULE_TIMEZONE, dateKey, formatHour, holidayNote, loadHolidays, loadSlots, slotDateKey, slotHour,
+  weekdayIndex, type Holiday, type Slot,
 } from "../../lib/schedule";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -38,6 +39,7 @@ export function SlotPicker({
   const [slots, setSlots] = useState<Record<string, Slot[]>>({});
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
+  const [holidays, setHolidays] = useState<Record<string, Holiday>>({});
   const [picked, setPicked] = useState<string>(value.afterHoursDate || (value.slotStart ? slotDateKey(value.slotStart) : ""));
 
   useEffect(() => {
@@ -68,6 +70,12 @@ export function SlotPicker({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [supplierId, month.y, month.m, today]);
 
+  useEffect(() => {
+    let cancelled = false;
+    loadHolidays().then((h) => { if (!cancelled) setHolidays(h); });
+    return () => { cancelled = true; };
+  }, []);
+
   const biz = !value.afterHours;
   // Keep showing the business-hours calendar unless the customer asked for after-hours.
   const bizCalendar = biz || value.afterHoursAuto;
@@ -97,6 +105,7 @@ export function SlotPicker({
   const daysInMonth = new Date(month.y, month.m + 1, 0).getDate();
   const lead = weekdayIndex(first);
   const daySlots = picked ? (slots[picked] ?? []) : [];
+  const pickedHoliday = picked ? holidays[picked] : undefined;
 
   if (failed) {
     return (
@@ -123,7 +132,7 @@ export function SlotPicker({
 
       {!biz && (
         <div className="mb-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-300">
-          After hours means outside the supplier's working hours, weekends and days off. An extra ${Math.round(afterHoursFee)} applies,
+          After hours means outside the supplier's working hours, weekends, public holidays and days off. An extra ${Math.round(afterHoursFee)} applies,
           and the supplier arranges the exact time with you.
         </div>
       )}
@@ -145,6 +154,7 @@ export function SlotPicker({
           const hasSlots = list.length > 0;
           const full = hasSlots && list.every((s) => !s.free);
           const selected = picked === key;
+          const holiday = holidays[key];
           let cls = "border-neutral-700 text-white hover:border-orange-500";
           let disabled = past || !loaded;
           if (past) cls = "border-neutral-900 text-neutral-700 cursor-default";
@@ -155,8 +165,10 @@ export function SlotPicker({
           return (
             <button key={key} type="button" disabled={disabled} onClick={() => pickDay(key, hasSlots)}
               aria-pressed={selected} aria-label={`${date.getDate()} ${MONTHS[month.m]}`}
-              className={`h-9 rounded-md text-sm border transition-colors ${cls}`}>
+              title={holiday?.name}
+              className={`relative h-9 rounded-md text-sm border transition-colors ${cls}`}>
               {i + 1}
+              {holiday && !past && <span aria-hidden="true" className={`absolute bottom-1 left-1/2 -translate-x-1/2 h-1 w-1 rounded-full ${selected ? "bg-black" : "bg-amber-400"}`} />}
             </button>
           );
         })}
@@ -166,7 +178,10 @@ export function SlotPicker({
           ? "Dashed days have no business-hours times, so they're after hours. Crossed-out days are full."
           : "Pick any day from today."}{" "}
         Times are Queensland time ({SCHEDULE_TIMEZONE.split("/")[1]}).
+        {Object.keys(holidays).length > 0 && " A dot marks a public holiday."}
       </p>
+
+      {pickedHoliday && <p role="status" className="mt-3 text-sm text-amber-300">{holidayNote(pickedHoliday)}</p>}
 
       {biz && picked && (
         <div className="mt-4">
