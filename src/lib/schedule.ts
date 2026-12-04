@@ -176,6 +176,28 @@ export function dayLabel(key: string): string {
   return `${DAY_NAMES[weekdayIndex(dt)]} ${d} ${MONTH_SHORT[m - 1]}`;
 }
 
+// Queensland public holidays (0028), keyed by YYYY-MM-DD. fromHour is 0 for a
+// whole day; Christmas Eve starts at 18. The database is what keeps them out of
+// business hours; this only lets the screens say why. Never throws: without the
+// list the calendars still work, just unlabelled.
+export type Holiday = { name: string; fromHour: number };
+
+export async function loadHolidays(): Promise<Record<string, Holiday>> {
+  try {
+    const { data, error } = await supabase.from("public_holidays").select("day,name,from_hour");
+    if (error) return {};
+    return Object.fromEntries(((data ?? []) as Row[]).map((r) => [r.day, { name: r.name, fromHour: r.from_hour }]));
+  } catch {
+    return {};
+  }
+}
+
+export function holidayNote(h: Holiday): string {
+  return h.fromHour
+    ? `${h.name} is a public holiday from ${formatHour(h.fromHour)}, so later times are after hours.`
+    : `${h.name} is a public holiday, so it's after hours.`;
+}
+
 // Free and taken slots for a supplier between two YYYY-MM-DD dates (max 62 days).
 export async function loadSlots(supplierId: string, from: string, to: string): Promise<Slot[]> {
   const { data, error } = await supabase.rpc("available_slots", { p_supplier_id: supplierId, p_from: from, p_to: to });

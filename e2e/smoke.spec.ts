@@ -102,6 +102,28 @@ test("booking calendar leaves after-hours again when a business day is tapped", 
   await expect(page.getByText("Roughly when on that day?")).toBeVisible();
 });
 
+test("booking calendar says when a day is a public holiday", async ({ page }) => {
+  // Next month's first Monday is faked as a holiday with no free times.
+  const next = new Date(new Date().getFullYear(), new Date().getMonth() + 1, 1);
+  const day = 1 + ((1 - next.getDay() + 7) % 7);
+  const iso = [next.getFullYear(), String(next.getMonth() + 1).padStart(2, "0"), String(day).padStart(2, "0")].join("-");
+  await page.route("**/rest/v1/public_holidays*", (route) => route.fulfill({ json: [{ day: iso, name: "Test Holiday", from_hour: 0 }] }));
+  await page.route("**/rest/v1/rpc/available_slots", (route) => route.fulfill({ json: [] }));
+
+  await page.goto("/");
+  await page.getByRole("button", { name: /Book a Field Service Job/ }).click();
+  await page.locator("select").nth(0).selectOption({ index: 1 });
+  await page.locator("select").nth(1).selectOption({ index: 1 });
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByPlaceholder("Full address or suburb where the job is").fill("Maroochydore");
+  await page.getByRole("button", { name: /^Supplier 1/ }).click();
+  await page.getByRole("button", { name: "Next month" }).click();
+  await page.getByRole("button", { name: `${day} ${next.toLocaleString("en-US", { month: "long" })}`, exact: true }).click();
+
+  await expect(page.getByText("Test Holiday is a public holiday, so it's after hours.")).toBeVisible();
+  await expect(page.getByText(/After hours means outside/)).toBeVisible();
+});
+
 test("maintenance register link asks a signed-out visitor to sign in", async ({
   page,
 }) => {

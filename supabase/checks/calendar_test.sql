@@ -1,4 +1,4 @@
--- Supplier calendar test (migration 0027). Paste into the Supabase SQL editor
+-- Supplier calendar test (migrations 0027 and 0028). Paste into the Supabase SQL editor
 -- and Run. It exercises block_time, release_block, move_booking, arrange_time,
 -- supplier_slots and the read policy as a temporary admin and as a stranger,
 -- then ENDS WITH A DELIBERATE ERROR so that everything it did is rolled back:
@@ -16,6 +16,7 @@ declare
   tz     text := 'Australia/Brisbane';
   d_tue  date;
   d_sat  date;
+  d_hol  date;          -- the next weekday public holiday
   s1     timestamptz;   -- Tuesday 9 am
   s2     timestamptz;   -- Tuesday 11 am
   s3     timestamptz;   -- Tuesday 1 pm
@@ -37,7 +38,9 @@ begin
 
   -- a Tuesday and the Saturday after it, 3 to 4 weeks out
   d_tue := (now() at time zone tz)::date + 21;
-  while extract(isodow from d_tue) <> 2 loop d_tue := d_tue + 1; end loop;
+  while extract(isodow from d_tue) <> 2 or exists (select 1 from public.public_holidays p where p.day = d_tue) loop
+    d_tue := d_tue + 1;
+  end loop;
   d_sat := d_tue + 4;
   s1   := (d_tue + time '09:00') at time zone tz;
   s2   := (d_tue + time '11:00') at time zone tz;
@@ -135,6 +138,22 @@ begin
     rep := rep || E'\nFAIL an unknown booking was accepted';
   exception when others then
     rep := rep || E'\n' || case when sqlerrm like '%not allowed%' then 'ok   ' else 'FAIL ' end || 'an unknown booking is refused: ' || sqlerrm;
+  end;
+
+  -- ---------- public holidays are after hours (0028) ----------
+  select p.day into d_hol from public.public_holidays p
+   where p.from_hour = 0 and p.day > (now() at time zone tz)::date + 2 and extract(isodow from p.day) <= 5
+   order by p.day limit 1;
+  select count(*) into n from public.supplier_slots(sup, d_hol, d_hol);
+  rep := rep || E'\n' || case when d_hol is not null and n = 0 then 'ok   ' else 'FAIL ' end
+         || 'no supplier slots on a public holiday (' || coalesce(d_hol::text, 'none found') || ', ' || n || ' slots)';
+  select count(*) into n from public.available_slots(sup, d_hol, d_hol);
+  rep := rep || E'\n' || case when n = 0 then 'ok   ' else 'FAIL ' end || 'no customer slots on a public holiday (' || n || ' slots)';
+  begin
+    perform public.move_booking('HQ-CAL-T1', (d_hol + time '09:00') at time zone tz);
+    rep := rep || E'\nFAIL moving onto a public holiday was accepted';
+  exception when others then
+    rep := rep || E'\n' || case when sqlerrm like '%open 2-hour slots%' then 'ok   ' else 'FAIL ' end || 'moving onto a public holiday is refused: ' || sqlerrm;
   end;
 
   -- ---------- after-hours: arrange a time ----------

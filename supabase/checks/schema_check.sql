@@ -46,6 +46,11 @@ select item, ok from (values
   ('0027 supplier_slots function',                     exists (select 1 from pg_proc where proname = 'supplier_slots')),
   ('0027 block_time function',                         exists (select 1 from pg_proc where proname = 'block_time')),
   ('0027 move_booking function',                       exists (select 1 from pg_proc where proname = 'move_booking')),
-  ('0027 arrange_time function',                       exists (select 1 from pg_proc where proname = 'arrange_time'))
+  ('0027 arrange_time function',                       exists (select 1 from pg_proc where proname = 'arrange_time')),
+  ('0028 public_holidays table',                       to_regclass('public.public_holidays') is not null),
+  ('0028 customer slots skip public holidays',         exists (select 1 from pg_proc where proname = 'available_slots' and prosrc like '%_is_public_holiday%')),
+  ('0028 booking refuses public holidays',             exists (select 1 from pg_proc where proname = '_slot_ok' and prosrc like '%_is_public_holiday%')),
+  ('0028 supplier calendar skips public holidays',     exists (select 1 from pg_proc where proname = 'supplier_slots' and prosrc like '%_is_public_holiday%')
+                                                       and exists (select 1 from pg_proc where proname = '_slot_in_hours' and prosrc like '%_is_public_holiday%'))
 ) as checks(item, ok)
 order by item;
