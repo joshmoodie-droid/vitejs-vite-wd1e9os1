@@ -58,6 +58,7 @@ select item, ok from (values
   ('0029 signed-in users cannot read them either',     not has_column_privilege('authenticated', 'public.suppliers', 'contact_email', 'select')
                                                        and not has_column_privilege('authenticated', 'public.suppliers', 'auth_user_id', 'select')),
   ('0029 public can still list suppliers',             has_column_privilege('anon', 'public.suppliers', 'company_name', 'select')),
-  ('0029 supplier_contacts function',                  exists (select 1 from pg_proc where proname = 'supplier_contacts'))
+  ('0029 supplier_contacts function',                  exists (select 1 from pg_proc where proname = 'supplier_contacts')),
+  ('0030 last_bookable_date function',                 exists (select 1 from pg_proc where proname = 'last_bookable_date'))
 ) as checks(item, ok)
 order by item;

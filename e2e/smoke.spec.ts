@@ -1,4 +1,10 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
+
+// Fakes how far ahead the supplier takes bookings (a year, unless a test says).
+async function openBookingCalendarRoutes(page: Page, lastDay = new Date(Date.now() + 365 * 864e5).toISOString().slice(0, 10)) {
+  await page.unroute("**/rest/v1/rpc/last_bookable_date");
+  await page.route("**/rest/v1/rpc/last_bookable_date", (route) => route.fulfill({ json: lastDay }));
+}
 
 // These cover routing, rendering and client-side form logic. In CI they run
 // against the staging Supabase project (never production); the full
@@ -72,6 +78,7 @@ test("booking calendar leaves after-hours again when a business day is tapped", 
     await route.fulfill({ json: rows });
   });
 
+  await openBookingCalendarRoutes(page);
   await page.goto("/");
   await page.getByRole("button", { name: /Book a Field Service Job/ }).click();
   await page.locator("select").nth(0).selectOption({ index: 1 });
@@ -110,6 +117,7 @@ test("booking calendar says when a day is a public holiday", async ({ page }) =>
   await page.route("**/rest/v1/public_holidays*", (route) => route.fulfill({ json: [{ day: iso, name: "Test Holiday", from_hour: 0 }] }));
   await page.route("**/rest/v1/rpc/available_slots", (route) => route.fulfill({ json: [] }));
 
+  await openBookingCalendarRoutes(page);
   await page.goto("/");
   await page.getByRole("button", { name: /Book a Field Service Job/ }).click();
   await page.locator("select").nth(0).selectOption({ index: 1 });
@@ -122,6 +130,32 @@ test("booking calendar says when a day is a public holiday", async ({ page }) =>
 
   await expect(page.getByText("Test Holiday is a public holiday, so it's after hours.")).toBeVisible();
   await expect(page.getByText(/After hours means outside/)).toBeVisible();
+});
+
+test("booking calendar greys out dates past the supplier's booking limit", async ({ page }) => {
+  // Bookings open up to the 10th of next month.
+  const next = new Date(new Date().getFullYear(), new Date().getMonth() + 1, 1);
+  const lastDay = `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, "0")}-10`;
+  const month = next.toLocaleString("en-US", { month: "long" });
+  await page.route("**/rest/v1/rpc/last_bookable_date", (route) => route.fulfill({ json: lastDay }));
+  await page.route("**/rest/v1/rpc/available_slots", (route) => route.fulfill({ json: [] }));
+
+  await page.goto("/");
+  await page.getByRole("button", { name: /Book a Field Service Job/ }).click();
+  await page.locator("select").nth(0).selectOption({ index: 1 });
+  await page.locator("select").nth(1).selectOption({ index: 1 });
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByPlaceholder("Full address or suburb where the job is").fill("Maroochydore");
+  await page.getByRole("button", { name: /^Supplier 1/ }).click();
+  await page.getByRole("button", { name: "Next month" }).click();
+
+  await expect(page.getByRole("button", { name: `10 ${month}`, exact: true })).toBeEnabled();
+  await expect(page.getByRole("button", { name: `11 ${month}`, exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Next month" })).toBeDisabled();
+  await expect(page.getByText(/Bookings are open up to/)).toBeVisible();
+  // after-hours doesn't open them up either
+  await page.getByRole("button", { name: "After-hours callout" }).click();
+  await expect(page.getByRole("button", { name: `11 ${month}`, exact: true })).toBeDisabled();
 });
 
 test("maintenance register link asks a signed-out visitor to sign in", async ({
