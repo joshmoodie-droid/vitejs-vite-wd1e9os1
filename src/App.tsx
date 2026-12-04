@@ -10,6 +10,7 @@ import { defaultPricing, calcEstimate } from "./lib/pricing";
 import { emptyAssembly, emptyForm, emptyBookingForm } from "./lib/forms";
 import { supplierFromRow, pricingFromRow, requestFromRow, quoteFromRow, connectionFromRow } from "./lib/rows";
 import { loadCommissions } from "./lib/commission";
+import { SUPPLIER_COLUMNS, loadSupplierContacts } from "./lib/suppliers";
 import { currentRoute } from "./lib/routes";
 import { shouldGoToMyRequests } from "./lib/authEvents";
 import { FlowChooser } from "./components/FlowChooser";
@@ -107,17 +108,19 @@ export default function HoseQuoteApp() {
       // None of these depend on each other, so fetch them together.
       const [
         { data: supRows }, { data: pricingRows }, { data: reqRows },
-        { data: quoteRows }, { data: connRows }, comm,
+        { data: quoteRows }, { data: connRows }, comm, contacts,
       ] = await Promise.all([
-        supabase.from("suppliers").select("*"),
+        supabase.from("suppliers").select(SUPPLIER_COLUMNS),
         supabase.from("supplier_pricing").select("*"),
         supabase.from("requests").select("*").order("created_at", { ascending: false }),
         supabase.from("quotes").select("*").order("created_at", { ascending: false }),
         supabase.from("connections").select("*"),
         authSession ? loadCommissions().catch(() => noCommissions) : Promise.resolve(noCommissions),
+        // contact details are private; only the admin / a supplier get any back
+        authSession ? loadSupplierContacts() : Promise.resolve({}),
       ]);
 
-      const sup = (supRows || []).map(supplierFromRow);
+      const sup = (supRows || []).map((r) => supplierFromRow(r, contacts[r.id]));
       const pbs = {};
       (pricingRows || []).forEach((r) => { pbs[r.supplier_id] = pricingFromRow(r); });
       const req = (reqRows || []).map(requestFromRow);
@@ -534,8 +537,8 @@ export default function HoseQuoteApp() {
   // ---- Admin: supplier account management ----
   const addSupplier = async (companyName, serviceArea, contactEmail, contactPhone) => {
     const row = { company_name: companyName, service_area: serviceArea || "", contact_email: contactEmail || null, contact_phone: contactPhone || null };
-    const { data: inserted, error: addError } = await supabase.from("suppliers").insert([row]).select();
-    const newSupplier = (inserted || []).map(supplierFromRow)[0];
+    const { data: inserted, error: addError } = await supabase.from("suppliers").insert([row]).select(SUPPLIER_COLUMNS);
+    const newSupplier = (inserted || []).map((r) => supplierFromRow(r, { contactEmail: contactEmail || "", contactPhone: contactPhone || "" }))[0];
     if (!newSupplier) { fail("Couldn't add the supplier — please try again.", addError); return null; }
 
     // A supplier with no pricing row is invisible to customers, so the two

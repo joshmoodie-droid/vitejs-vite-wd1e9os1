@@ -12,6 +12,7 @@
 //   - commissions / supplier_commission -> no anon access (0021)
 //   - inquiries / inquiry_messages -> no anon access; anon can't call the enquiry functions (0023)
 //   - suppliers / supplier_pricing     -> still world-readable (customer picker)
+//   - suppliers contact_email / contact_phone / auth_user_id -> private (0029)
 //   - every table                      -> anon cannot INSERT / UPDATE
 //   - the sanctioned anon path (SECURITY DEFINER RPCs) still callable
 //   - create_request rejects a machine_id the caller doesn't own (0013)
@@ -127,7 +128,8 @@ for (const table of [
 // The customer supplier-picker runs unauthenticated; over-locking these breaks
 // the app just as surely as under-locking the others leaks data.
 for (const table of ["suppliers", "supplier_pricing"]) {
-  const res = await api(`/${table}?select=*&limit=5`);
+  const columns = table === "suppliers" ? "id,company_name,service_area,created_at" : "*";
+  const res = await api(`/${table}?select=${columns}&limit=5`);
   let rowCount = null;
   try {
     const body = await res.json();
@@ -212,7 +214,7 @@ for (const [table, row] of inserts) {
 // RLS-blocked -> PostgREST reports 0 rows affected ([]); a regression that lets
 // it through returns the row. The value is unchanged either way.
 if (realSupplier) {
-  const res = await api(`/suppliers?id=eq.${realSupplier.id}`, {
+  const res = await api(`/suppliers?id=eq.${realSupplier.id}&select=id`, {
     method: "PATCH",
     headers: { "content-type": "application/json", prefer: "return=representation" },
     body: JSON.stringify({ company_name: realSupplier.company_name }),
@@ -515,6 +517,20 @@ if (realSupplier) {
     try { body = await book.json(); } catch { /* non-JSON */ }
     check("a public holiday can't be booked as business hours", !book.ok && /no longer available/.test(body?.message ?? ""), `got ${book.status}, ${JSON.stringify(body)?.slice(0, 160)}`);
   }
+}
+
+// --- 15. supplier contact details are private (0029) ------------------------
+{
+  // never print a body here: a failure would put real addresses in the CI log
+  for (const query of [
+    "select=contact_email", "select=contact_phone", "select=auth_user_id", "select=*",
+    "select=id&contact_email=like.a*", "select=id&order=contact_email",
+  ]) {
+    const res = await api(`/suppliers?${query}&limit=1`);
+    check(`anon cannot query suppliers with ${query}`, !res.ok, `answered ${res.status} for anon`);
+  }
+  const res = await api(`/rpc/supplier_contacts`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+  check("anon cannot call supplier_contacts", !res.ok, `supplier_contacts answered ${res.status} for anon`);
 }
 
 // --- verdict --------------------------------------------------------------

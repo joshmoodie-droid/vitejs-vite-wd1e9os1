@@ -51,6 +51,13 @@ select item, ok from (values
   ('0028 customer slots skip public holidays',         exists (select 1 from pg_proc where proname = 'available_slots' and prosrc like '%_is_public_holiday%')),
   ('0028 booking refuses public holidays',             exists (select 1 from pg_proc where proname = '_slot_ok' and prosrc like '%_is_public_holiday%')),
   ('0028 supplier calendar skips public holidays',     exists (select 1 from pg_proc where proname = 'supplier_slots' and prosrc like '%_is_public_holiday%')
-                                                       and exists (select 1 from pg_proc where proname = '_slot_in_hours' and prosrc like '%_is_public_holiday%'))
+                                                       and exists (select 1 from pg_proc where proname = '_slot_in_hours' and prosrc like '%_is_public_holiday%')),
+  ('0029 public cannot read supplier contacts',        not has_column_privilege('anon', 'public.suppliers', 'contact_email', 'select')
+                                                       and not has_column_privilege('anon', 'public.suppliers', 'contact_phone', 'select')
+                                                       and not has_column_privilege('anon', 'public.suppliers', 'auth_user_id', 'select')),
+  ('0029 signed-in users cannot read them either',     not has_column_privilege('authenticated', 'public.suppliers', 'contact_email', 'select')
+                                                       and not has_column_privilege('authenticated', 'public.suppliers', 'auth_user_id', 'select')),
+  ('0029 public can still list suppliers',             has_column_privilege('anon', 'public.suppliers', 'company_name', 'select')),
+  ('0029 supplier_contacts function',                  exists (select 1 from pg_proc where proname = 'supplier_contacts'))
 ) as checks(item, ok)
 order by item;
