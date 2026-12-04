@@ -198,6 +198,17 @@ export function holidayNote(h: Holiday): string {
     : `${h.name} is a public holiday, so it's after hours.`;
 }
 
+// The last date (YYYY-MM-DD) a customer can book with this supplier (0030), or ""
+// if it can't be told, in which case the calendar sets no limit.
+export async function loadLastBookableDate(supplierId: string): Promise<string> {
+  try {
+    const { data, error } = await supabase.rpc("last_bookable_date", { p_supplier_id: supplierId });
+    return error || !data ? "" : String(data);
+  } catch {
+    return "";
+  }
+}
+
 // Free and taken slots for a supplier between two YYYY-MM-DD dates (max 62 days).
 export async function loadSlots(supplierId: string, from: string, to: string): Promise<Slot[]> {
   const { data, error } = await supabase.rpc("available_slots", { p_supplier_id: supplierId, p_from: from, p_to: to });

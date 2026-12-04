@@ -13,6 +13,7 @@
 //   - inquiries / inquiry_messages -> no anon access; anon can't call the enquiry functions (0023)
 //   - suppliers / supplier_pricing     -> still world-readable (customer picker)
 //   - suppliers contact_email / contact_phone / auth_user_id -> private (0029)
+//   - last_bookable_date -> callable by anon, while supplier_schedule stays private (0030)
 //   - every table                      -> anon cannot INSERT / UPDATE
 //   - the sanctioned anon path (SECURITY DEFINER RPCs) still callable
 //   - create_request rejects a machine_id the caller doesn't own (0013)
@@ -531,6 +532,19 @@ if (realSupplier) {
   }
   const res = await api(`/rpc/supplier_contacts`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
   check("anon cannot call supplier_contacts", !res.ok, `supplier_contacts answered ${res.status} for anon`);
+}
+
+// --- 16. anon can ask how far ahead a supplier takes bookings (0030) ---------
+if (realSupplier) {
+  const res = await api(`/rpc/last_bookable_date`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ p_supplier_id: realSupplier.id }),
+  });
+  let last = null;
+  try { last = await res.json(); } catch { /* non-JSON */ }
+  const days = typeof last === "string" ? (Date.parse(last) - Date.now()) / 86400000 : NaN;
+  check("anon can get the last bookable date", res.ok && days > -1 && days < 367, `got ${res.status}, ${JSON.stringify(last)?.slice(0, 80)}`);
 }
 
 // --- verdict --------------------------------------------------------------

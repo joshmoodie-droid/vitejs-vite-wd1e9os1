@@ -7,8 +7,8 @@
 import { useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import {
-  DAY_NAMES, SCHEDULE_TIMEZONE, dateKey, formatHour, holidayNote, loadHolidays, loadSlots, slotDateKey, slotHour,
-  weekdayIndex, type Holiday, type Slot,
+  DAY_NAMES, SCHEDULE_TIMEZONE, dateKey, dayLabel, formatHour, holidayNote, loadHolidays, loadLastBookableDate, loadSlots,
+  slotDateKey, slotHour, weekdayIndex, type Holiday, type Slot,
 } from "../../lib/schedule";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -40,6 +40,8 @@ export function SlotPicker({
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [holidays, setHolidays] = useState<Record<string, Holiday>>({});
+  // undefined while loading; "" when there's no known limit
+  const [lastDay, setLastDay] = useState<string | undefined>(undefined);
   const [picked, setPicked] = useState<string>(value.afterHoursDate || (value.slotStart ? slotDateKey(value.slotStart) : ""));
 
   useEffect(() => {
@@ -76,12 +78,20 @@ export function SlotPicker({
     return () => { cancelled = true; };
   }, []);
 
+  useEffect(() => {
+    let cancelled = false;
+    setLastDay(undefined);
+    loadLastBookableDate(supplierId).then((d) => { if (!cancelled) setLastDay(d); });
+    return () => { cancelled = true; };
+  }, [supplierId]);
+
   const biz = !value.afterHours;
   // Keep showing the business-hours calendar unless the customer asked for after-hours.
   const bizCalendar = biz || value.afterHoursAuto;
   const stepMonth = (delta: number) => {
     const d = new Date(month.y, month.m + delta, 1);
     if (new Date(d.getFullYear(), d.getMonth() + 1, 0) < today) return;
+    if (delta > 0 && lastDay && dateKey(d) > lastDay) return;
     setMonth({ y: d.getFullYear(), m: d.getMonth() });
   };
 
@@ -106,6 +116,7 @@ export function SlotPicker({
   const lead = weekdayIndex(first);
   const daySlots = picked ? (slots[picked] ?? []) : [];
   const pickedHoliday = picked ? holidays[picked] : undefined;
+  const noLaterMonth = !!lastDay && dateKey(new Date(month.y, month.m + 1, 1)) > lastDay;
 
   if (failed) {
     return (
@@ -140,7 +151,7 @@ export function SlotPicker({
       <div className="flex items-center justify-between mb-2">
         <button type="button" onClick={() => stepMonth(-1)} aria-label="Previous month" className="p-1.5 text-neutral-400 hover:text-white"><ChevronLeft className="w-4 h-4" /></button>
         <span className="text-white font-semibold text-sm">{MONTHS[month.m]} {month.y}{loading ? " …" : ""}</span>
-        <button type="button" onClick={() => stepMonth(1)} aria-label="Next month" className="p-1.5 text-neutral-400 hover:text-white"><ChevronRight className="w-4 h-4" /></button>
+        <button type="button" onClick={() => stepMonth(1)} aria-label="Next month" disabled={noLaterMonth} className="p-1.5 text-neutral-400 hover:text-white disabled:opacity-30 disabled:cursor-default"><ChevronRight className="w-4 h-4" /></button>
       </div>
       <div className="grid grid-cols-7 gap-1 text-center">
         {DAY_NAMES.map((d) => <div key={d} className="text-[11px] text-neutral-500 py-1">{d.slice(0, 2)}</div>)}
@@ -149,26 +160,27 @@ export function SlotPicker({
           const date = new Date(month.y, month.m, i + 1);
           const key = dateKey(date);
           const past = date < today;
-          const loaded = slots[key] !== undefined; // an unloaded day must not look like a day with no times
+          const loaded = slots[key] !== undefined && lastDay !== undefined; // an unloaded day must not look like a day with no times
+          const tooFar = !!lastDay && key > lastDay; // not open for any kind of booking yet
           const list = slots[key] ?? [];
           const hasSlots = list.length > 0;
           const full = hasSlots && list.every((s) => !s.free);
           const selected = picked === key;
           const holiday = holidays[key];
           let cls = "border-neutral-700 text-white hover:border-orange-500";
-          let disabled = past || !loaded;
-          if (past) cls = "border-neutral-900 text-neutral-700 cursor-default";
+          let disabled = past || tooFar || !loaded;
+          if (past || tooFar) cls = "border-neutral-900 text-neutral-700 cursor-default";
           else if (!loaded) cls = "border-neutral-800 text-neutral-600 cursor-default";
           else if (bizCalendar && full) { cls = "border-neutral-800 text-neutral-600 line-through cursor-default"; disabled = true; }
           else if (bizCalendar && !hasSlots) cls = "border-dashed border-neutral-700 text-neutral-500 hover:border-orange-500";
-          if (selected) cls = "bg-orange-500 border-orange-500 text-black font-semibold";
+          if (selected && !tooFar) cls = "bg-orange-500 border-orange-500 text-black font-semibold";
           return (
             <button key={key} type="button" disabled={disabled} onClick={() => pickDay(key, hasSlots)}
               aria-pressed={selected} aria-label={`${date.getDate()} ${MONTHS[month.m]}`}
               title={holiday?.name}
               className={`relative h-9 rounded-md text-sm border transition-colors ${cls}`}>
               {i + 1}
-              {holiday && !past && <span aria-hidden="true" className={`absolute bottom-1 left-1/2 -translate-x-1/2 h-1 w-1 rounded-full ${selected ? "bg-black" : "bg-amber-400"}`} />}
+              {holiday && !past && !tooFar && <span aria-hidden="true" className={`absolute bottom-1 left-1/2 -translate-x-1/2 h-1 w-1 rounded-full ${selected ? "bg-black" : "bg-amber-400"}`} />}
             </button>
           );
         })}
@@ -179,6 +191,7 @@ export function SlotPicker({
           : "Pick any day from today."}{" "}
         Times are Queensland time ({SCHEDULE_TIMEZONE.split("/")[1]}).
         {Object.keys(holidays).length > 0 && " A dot marks a public holiday."}
+        {lastDay && ` Bookings are open up to ${dayLabel(lastDay)}.`}
       </p>
 
       {pickedHoliday && <p role="status" className="mt-3 text-sm text-amber-300">{holidayNote(pickedHoliday)}</p>}
