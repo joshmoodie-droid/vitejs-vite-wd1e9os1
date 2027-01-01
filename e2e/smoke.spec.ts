@@ -111,6 +111,20 @@ test("a mistyped email address is caught before anything is sent", async ({ page
   expect(sent).toBe(0);
 });
 
+test("a supplier hidden from customers isn't offered", async ({ page }) => {
+  const supplier = (id: string, hidden: boolean) => ({ id, company_name: id, service_area: "", hidden_from_customers: hidden });
+  const pricing = (supplier_id: string) => ({ supplier_id, hose: {}, fitting: {}, callout_fee: 120, travel_base: 80, labour_hourly_rate: 120 });
+  await page.route("**/rest/v1/suppliers*", (route) => route.fulfill({ json: [supplier("shown", false), supplier("hidden", true)] }));
+  await page.route("**/rest/v1/supplier_pricing*", (route) => route.fulfill({ json: [pricing("shown"), pricing("hidden")] }));
+  await page.goto("/");
+  await page.getByRole("button", { name: /Book a Field Service Job/ }).click();
+  await page.locator("select").nth(0).selectOption({ index: 1 });
+  await page.locator("select").nth(1).selectOption({ index: 1 });
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByPlaceholder("Full address or suburb where the job is").fill("Maroochydore");
+  await expect(page.getByRole("button", { name: /^Supplier \d/ })).toHaveCount(1);
+});
+
 test("booking wizard opens", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: /Book a Field Service Job/ }).click();

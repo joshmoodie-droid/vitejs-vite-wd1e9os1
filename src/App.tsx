@@ -11,7 +11,7 @@ import { defaultPricing, calcEstimate } from "./lib/pricing";
 import { emptyAssembly, emptyForm, emptyBookingForm } from "./lib/forms";
 import { supplierFromRow, pricingFromRow, requestFromRow, quoteFromRow, connectionFromRow } from "./lib/rows";
 import { loadCommissions } from "./lib/commission";
-import { SUPPLIER_COLUMNS, loadSupplierContacts } from "./lib/suppliers";
+import { SUPPLIER_COLUMNS, loadSuppliers, loadSupplierContacts } from "./lib/suppliers";
 import { currentRoute } from "./lib/routes";
 import { shouldGoToMyRequests } from "./lib/authEvents";
 import { FlowChooser } from "./components/FlowChooser";
@@ -114,7 +114,7 @@ export default function HoseQuoteApp() {
         { data: supRows }, { data: pricingRows }, { data: reqRows },
         { data: quoteRows }, { data: connRows }, comm, contacts,
       ] = await Promise.all([
-        supabase.from("suppliers").select(SUPPLIER_COLUMNS),
+        loadSuppliers(),
         supabase.from("supplier_pricing").select("*"),
         supabase.from("requests").select("*").order("created_at", { ascending: false }),
         supabase.from("quotes").select("*").order("created_at", { ascending: false }),
@@ -569,6 +569,7 @@ export default function HoseQuoteApp() {
     if (fields.serviceArea !== undefined) row.service_area = fields.serviceArea;
     if (fields.contactEmail !== undefined) row.contact_email = fields.contactEmail;
     if (fields.contactPhone !== undefined) row.contact_phone = fields.contactPhone;
+    if (fields.hidden !== undefined) row.hidden_from_customers = fields.hidden;
     const res = await supabase.from("suppliers").update(row).eq("id", supplierId).select("id");
     if (!wrote(res)) return fail("Couldn't save the supplier's details — please try again.", res.error);
     setSuppliers((ss) => ss.map((s) => (s.id === supplierId ? { ...s, ...fields } : s)));
