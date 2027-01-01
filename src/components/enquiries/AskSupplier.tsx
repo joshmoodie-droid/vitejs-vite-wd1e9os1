@@ -11,13 +11,14 @@ import { listMachines, type Machine } from "../../lib/machines";
 import { createInquiry } from "../../lib/inquiries";
 
 export function AskSupplier({
-  userId, onBack, onSent,
+  userId, initialSubject = "", onBack, onSent,
 }: {
   userId: string;
+  initialSubject?: string;
   onBack: () => void;
   onSent: (inquiryId: string) => void;
 }) {
-  const [subject, setSubject] = useState("");
+  const [subject, setSubject] = useState(initialSubject);
   const [body, setBody] = useState("");
   const [location, setLocation] = useState("");
   const [machineId, setMachineId] = useState("");

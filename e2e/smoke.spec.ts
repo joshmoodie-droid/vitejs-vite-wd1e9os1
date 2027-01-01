@@ -10,7 +10,7 @@ async function openBookingCalendarRoutes(page: Page, lastDay = new Date(Date.now
 // against the staging Supabase project (never production); the full
 // submit -> quote -> accept flow is intentionally out of scope here.
 
-test("home page shows the three main cards and nothing behind the login", async ({ page }) => {
+test("home page shows the four main cards and nothing behind the login", async ({ page }) => {
   await page.goto("/");
   await expect(
     page.getByRole("heading", { name: "What do you need?" }),
@@ -23,6 +23,9 @@ test("home page shows the three main cards and nothing behind the login", async 
   ).toBeVisible();
   await expect(
     page.getByRole("button", { name: /Ask a supplier/ }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /Parts catalogue/ }),
   ).toBeVisible();
   // Machines and hose audits live behind the sign-in, not on the public home.
   await expect(page.getByRole("button", { name: /My Machines/i })).toHaveCount(0);
@@ -37,6 +40,38 @@ test("Ask a supplier asks a signed-out visitor to sign in straight away", async 
   // Back returns to the home cards.
   await page.getByRole("button", { name: "Back" }).click();
   await expect(page.getByRole("heading", { name: "What do you need?" })).toBeVisible();
+});
+
+test("parts catalogue lists categories with photos and leads to a supplier", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: /Parts catalogue/ }).click();
+  await expect(page.getByRole("heading", { name: "Hydraulic parts" })).toBeVisible();
+
+  // every photo the catalogue asks for is really there
+  const sources = await page.locator('main img[src^="/parts/"]').evaluateAll((imgs) => imgs.map((i) => i.getAttribute("src")!));
+  expect(sources.length).toBe(21);
+  for (const src of sources) {
+    const res = await page.request.get(src);
+    expect(res.headers()["content-type"], src).toContain("image/webp");
+  }
+
+  // a part category asks a signed-out visitor to sign in, and Back returns to it
+  await page.getByRole("button", { name: "45° elbows" }).click();
+  await page.getByRole("button", { name: "Ask a supplier" }).click();
+  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+  await page.getByRole("button", { name: "Back" }).click();
+  await expect(page.getByRole("heading", { name: "45° elbows" })).toBeVisible();
+
+  // hose assemblies go to the quote wizard instead
+  await page.getByRole("button", { name: "All parts" }).click();
+  await page.getByRole("button", { name: "Hose assemblies" }).click();
+  await page.getByRole("button", { name: "Get a hose assembly quote" }).click();
+  await expect(page.getByRole("heading", { name: "Get Competing Hose Quotes" })).toBeVisible();
+});
+
+test("/parts opens the catalogue directly", async ({ page }) => {
+  await page.goto("/parts");
+  await expect(page.getByRole("heading", { name: "Hydraulic parts" })).toBeVisible();
 });
 
 test("quote wizard opens and step 1 renders + takes input", async ({ page }) => {
@@ -199,10 +234,18 @@ test.describe("phone", () => {
   test("bottom tab bar navigates and the header stays clean", async ({ page }) => {
     await page.goto("/");
     const nav = page.getByRole("navigation", { name: "Main" });
-    await expect(nav.getByRole("button")).toHaveText(["Home", "Account"]); // Machines and Requests appear once signed in
+    await expect(nav.getByRole("button")).toHaveText(["Home", "Parts", "Account"]); // Machines and Requests appear once signed in
     await expect(page.locator("header button:visible")).toHaveCount(0);
     await nav.getByRole("button", { name: "Account" }).click();
     await expect(page.getByRole("heading", { name: "Account" })).toBeVisible();
     await expect(nav.getByRole("button", { name: "Account" })).toHaveAttribute("aria-current", "page");
+
+    // Parts is reachable from any screen, and tapping it again returns to the list.
+    await nav.getByRole("button", { name: "Parts" }).click();
+    await page.getByRole("button", { name: "Tees" }).click();
+    await expect(page.getByRole("heading", { name: "Tees" })).toBeVisible();
+    await nav.getByRole("button", { name: "Parts" }).click();
+    await expect(page.getByRole("heading", { name: "Hydraulic parts" })).toBeVisible();
+    await expect(nav.getByRole("button", { name: "Parts" })).toHaveAttribute("aria-current", "page");
   });
 });
