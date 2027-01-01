@@ -6,6 +6,12 @@ import { supabase } from "../supabaseClient";
 
 export const SUPPLIER_COLUMNS = "id, company_name, service_area, created_at";
 
+export async function loadSuppliers() {
+  const res = await supabase.from("suppliers").select(`${SUPPLIER_COLUMNS}, hidden_from_customers`);
+  // Until migration 0031 is run the column doesn't exist, and nobody is hidden.
+  return res.error ? supabase.from("suppliers").select(SUPPLIER_COLUMNS) : res;
+}
+
 export type SupplierContact = { contactEmail: string; contactPhone: string };
 
 type Row = Record<string, any>;

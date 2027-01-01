@@ -9,7 +9,7 @@ import { Field, inputClass } from "../ui";
 import { areasMatch } from "../../lib/util";
 import { bookAudit, money } from "../../lib/audits";
 
-type Supplier = { id: string; serviceArea?: string };
+type Supplier = { id: string; serviceArea?: string; hidden?: boolean };
 type Pricing = { auditFee?: number; auditFeePerMachine?: number };
 
 export function AuditBooking({
@@ -39,7 +39,7 @@ export function AuditBooking({
   const clear = (k: string) => setErrors((e) => (e[k] ? { ...e, [k]: "" } : e));
   const count = Math.max(1, parseInt(machines) || 1);
   const options = location.trim()
-    ? suppliers.filter((s) => areasMatch(location, s.serviceArea) && pricingBySupplier[s.id])
+    ? suppliers.filter((s) => !s.hidden && areasMatch(location, s.serviceArea) && pricingBySupplier[s.id])
     : [];
   const fee = (id: string) => {
     const p = pricingBySupplier[id] ?? {};

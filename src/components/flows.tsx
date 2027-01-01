@@ -39,7 +39,7 @@ export function CustomerFlow({ form, update, errors, step, next, back, submit, u
   }, [form.fieldServiceRequested, form.fulfillment]);
 
   const previewQuotes = suppliers
-    .filter((s) => areasMatch(form.location, s.serviceArea))
+    .filter((s) => !s.hidden && areasMatch(form.location, s.serviceArea))
     .map((s) => ({ supplierId: s.id, est: calcEstimate(form, pricingBySupplier[s.id]) }))
     .filter((pq) => pq.est)
     .sort((a, b) => a.est.low - b.est.low);
@@ -409,7 +409,7 @@ export function BookingFlow({ customer, suppliers, pricingBySupplier, quotes, on
   const update = (key, value) => setForm((f) => ({ ...f, [key]: value }));
 
   const previewQuotes = suppliers
-    .filter((s) => areasMatch(form.location, s.serviceArea))
+    .filter((s) => !s.hidden && areasMatch(form.location, s.serviceArea))
     .map((s) => ({ supplierId: s.id, est: calcBookingEstimate(form, pricingBySupplier[s.id]) }))
     .filter((pq) => pq.est)
     .sort((a, b) => a.est.low - b.est.low);

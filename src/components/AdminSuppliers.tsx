@@ -60,6 +60,9 @@ function AdminSupplierRow({ supplier, pricing, onSavePricing, onUpdate, onDelete
 
   return (
     <div className="bg-neutral-900 border border-neutral-800 rounded-xl p-5">
+      {supplier.hidden && (
+        <p className="text-amber-400 text-xs font-semibold mb-3">Hidden from customers. They can't choose this supplier.</p>
+      )}
       <div className="grid grid-cols-2 gap-3 mb-3">
         <Field label="Company name">
           <input className={inputClass()} value={companyName} onChange={(e) => setCompanyName(e.target.value)} />
@@ -82,6 +85,9 @@ function AdminSupplierRow({ supplier, pricing, onSavePricing, onUpdate, onDelete
         {savedMsg && <span className="text-xs text-emerald-400 font-semibold">{savedMsg}</span>}
         <button onClick={() => setPricingOpen((o) => !o)} className="border border-neutral-700 hover:border-orange-500 hover:text-white text-neutral-300 px-4 py-2 rounded-lg text-sm transition-colors">
           {pricingOpen ? "Hide pricing" : "Edit pricing"}
+        </button>
+        <button onClick={() => onUpdate({ hidden: !supplier.hidden })} className="border border-neutral-700 hover:border-orange-500 hover:text-white text-neutral-300 px-4 py-2 rounded-lg text-sm transition-colors">
+          {supplier.hidden ? "Show to customers" : "Hide from customers"}
         </button>
         <button onClick={remove} className="ml-auto border border-neutral-700 hover:border-red-500 hover:text-red-400 text-neutral-400 px-4 py-2 rounded-lg text-sm transition-colors">Remove</button>
       </div>
