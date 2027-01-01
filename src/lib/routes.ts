@@ -15,6 +15,8 @@ export type Route =
   // Customer email links straight to their maintenance register / requests
   | { name: "machines" }
   | { name: "requests" }
+  // Parts catalogue
+  | { name: "parts" }
   // Everything else is the main customer app.
   | { name: "home" };
 
@@ -40,6 +42,7 @@ export function matchRoute(pathname: string, search = ""): Route {
   if (enquiry) return { name: "enquiries", enquiryId: enquiry[1] ? decodeURIComponent(enquiry[1]) : null };
   if (/^\/machines\/?$/.test(pathname)) return { name: "machines" };
   if (/^\/requests\/?$/.test(pathname)) return { name: "requests" };
+  if (/^\/parts\/?$/.test(pathname)) return { name: "parts" };
   return { name: "home" };
 }
 

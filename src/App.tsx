@@ -22,6 +22,7 @@ import { AuditBooking } from "./components/audits/AuditBooking";
 import { SupplierPortal, AdminPortal } from "./components/portals";
 import { CustomerFlow, BookingFlow } from "./components/flows";
 import { MobileNav, AccountPanel } from "./components/MobileNav";
+import { PartsCatalogue } from "./components/PartsCatalogue";
 
 // Admin & supplier access is by Supabase Auth now (Phase 3a): admin = email in
 // public.app_admin_emails; supplier = suppliers.auth_user_id linked to the
@@ -32,7 +33,7 @@ const initialRoute = currentRoute().name;
 const initialView = initialRoute === "supplier" ? "supplier" : "customer";
 // Email links to /machines and /requests open those customer screens (they
 // fall back to sign-in when signed out).
-const initialCustomerView = initialRoute === "machines" ? "machines" : initialRoute === "requests" || initialRoute === "enquiries" ? "mine" : "new";
+const initialCustomerView = initialRoute === "machines" ? "machines" : initialRoute === "parts" ? "parts" : initialRoute === "requests" || initialRoute === "enquiries" ? "mine" : "new";
 
 export default function HoseQuoteApp() {
   const [view, setView] = useState(initialView);
@@ -52,7 +53,9 @@ export default function HoseQuoteApp() {
   // ---- customer accounts (Phase 2) ----
   const [customer, setCustomer] = useState(null); // Supabase auth user
   const [profile, setProfile] = useState(null);
-  const [customerView, setCustomerView] = useState(initialCustomerView); // "new" | "auth" | "mine" | "machines" | "account"
+  const [customerView, setCustomerView] = useState(initialCustomerView); // "new" | "auth" | "mine" | "machines" | "account" | "parts"
+  const [partCategory, setPartCategory] = useState(null); // open catalogue category, or null for the list
+  const [enquirySubject, setEnquirySubject] = useState(""); // title Ask a supplier opens with
   // Where My requests opens: set after sending an enquiry so the customer lands on its thread.
   const [mineStart, setMineStart] = useState(
     initialRoute === "enquiries" ? { tab: "enquiries", enquiryId: currentRoute().enquiryId } : null,
@@ -233,6 +236,7 @@ export default function HoseQuoteApp() {
     view === "supplier" ? (supplierTab ? "supplier" : "account")
       : flowType === "audit" ? "machines" // audits are booked from the Machines page
       : flowType !== null ? "home"
+      : customerView === "parts" ? "parts"
       : customerView === "machines" ? "machines"
       : customerView === "mine" ? "requests"
       : customerView === "account" || customerView === "auth" ? "account"
@@ -243,7 +247,8 @@ export default function HoseQuoteApp() {
     } else {
       setView("customer");
       setFlowType(null);
-      setCustomerView({ home: "new", machines: "machines", requests: "mine", account: "account" }[tab]);
+      setCustomerView({ home: "new", parts: "parts", machines: "machines", requests: "mine", account: "account" }[tab]);
+      setPartCategory(null);
     }
     window.scrollTo(0, 0);
   };
@@ -596,6 +601,12 @@ export default function HoseQuoteApp() {
           <div className="flex items-center gap-2 sm:gap-3">
             {view === "customer" && (
               <div className="hidden sm:flex items-center gap-2 text-sm">
+                <button
+                  onClick={() => goTab("parts")}
+                  className="text-neutral-300 hover:text-white font-semibold whitespace-nowrap"
+                >
+                  Parts
+                </button>
                 {customer ? (
                   <>
                     <button
@@ -659,10 +670,22 @@ export default function HoseQuoteApp() {
       <main className="max-w-3xl mx-auto px-5 pt-8 pb-28 sm:pb-8">
         {view === "customer" && flowType === null && customerView === "new" && (
           <FlowChooser
-            onChoose={setFlowType}
+            onChoose={(choice) => {
+              if (choice === "parts") { goTab("parts"); return; }
+              setEnquirySubject("");
+              setFlowType(choice);
+            }}
             customer={customer}
             onSignIn={() => setCustomerView("auth")}
             onMine={() => setCustomerView("mine")}
+          />
+        )}
+        {view === "customer" && flowType === null && customerView === "parts" && (
+          <PartsCatalogue
+            categoryId={partCategory}
+            onSelect={setPartCategory}
+            onAsk={(subject) => { setEnquirySubject(subject); setFlowType("enquiry"); window.scrollTo(0, 0); }}
+            onQuote={() => { setFlowType("quote"); window.scrollTo(0, 0); }}
           />
         )}
         {view === "customer" && flowType === null && customerView === "account" && (
@@ -684,7 +707,7 @@ export default function HoseQuoteApp() {
               onNew={() => setCustomerView("new")}
               onOrderAgain={startPrefilledQuote}
               onMachines={() => setCustomerView("machines")}
-              onAsk={() => setFlowType("enquiry")}
+              onAsk={() => { setEnquirySubject(""); setFlowType("enquiry"); }}
               onBookingFromEnquiry={startPrefilledBooking}
               onAuditFromEnquiry={() => setFlowType("audit")}
               initialTab={mineStart?.tab}
@@ -724,6 +747,7 @@ export default function HoseQuoteApp() {
           customer ? (
             <AskSupplier
               userId={customer.id}
+              initialSubject={enquirySubject}
               onBack={() => setFlowType(null)}
               onSent={(id) => { setMineStart({ tab: "enquiries", enquiryId: id }); setFlowType(null); setCustomerView("mine"); window.scrollTo(0, 0); }}
             />

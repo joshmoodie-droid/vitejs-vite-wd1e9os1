@@ -1,11 +1,11 @@
 // Phone navigation: a labelled tab bar fixed to the bottom of the screen
-// (Home · Machines · Requests · Account, plus Supplier for suppliers and
+// (Home · Parts · Machines · Requests · Account, plus Supplier for suppliers and
 // admins), and the Account page it opens. Hidden from the `sm` breakpoint up,
 // where the header links do the job.
 
-import { Home, Tractor, ClipboardList, CircleUser, Building2, LogOut, ChevronRight } from "lucide-react";
+import { Home, LayoutGrid, Tractor, ClipboardList, CircleUser, Building2, LogOut, ChevronRight } from "lucide-react";
 
-export type MobileTab = "home" | "machines" | "requests" | "account" | "supplier";
+export type MobileTab = "home" | "parts" | "machines" | "requests" | "account" | "supplier";
 
 export function MobileNav({
   active, showSupplier, signedIn, onSelect,
@@ -17,6 +17,7 @@ export function MobileNav({
 }) {
   const tabs: { key: MobileTab; label: string; icon: typeof Home }[] = [
     { key: "home", label: "Home", icon: Home },
+    { key: "parts", label: "Parts", icon: LayoutGrid },
     ...(signedIn ? [
       { key: "machines" as const, label: "Machines", icon: Tractor },
       { key: "requests" as const, label: "Requests", icon: ClipboardList },
