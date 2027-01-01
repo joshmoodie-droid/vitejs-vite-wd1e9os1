@@ -1,0 +1,6 @@
+User-agent: *
+Disallow: /r/
+Disallow: /a/
+Disallow: /supplier
+
+Sitemap: https://www.hosequote.com.au/sitemap.xml

@@ -6,6 +6,7 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { Wrench, Droplet, RefreshCw, LogOut, Building2, ClipboardList, Tractor } from "lucide-react";
 import { supabase } from "./supabaseClient";
+import { isValidEmail } from "./lib/util";
 import { defaultPricing, calcEstimate } from "./lib/pricing";
 import { emptyAssembly, emptyForm, emptyBookingForm } from "./lib/forms";
 import { supplierFromRow, pricingFromRow, requestFromRow, quoteFromRow, connectionFromRow } from "./lib/rows";
@@ -293,6 +294,8 @@ export default function HoseQuoteApp() {
       if (!form.phone && !form.email) {
         e.phone = "Enter at least a phone number or email.";
         e.email = "Enter at least a phone number or email.";
+      } else if (form.email && !isValidEmail(form.email)) {
+        e.email = "Check the email address, it doesn't look right.";
       }
     }
     setErrors(e);
@@ -313,7 +316,7 @@ export default function HoseQuoteApp() {
       fulfillment: form.fieldServiceRequested ? "pickup" : form.fulfillment,
       delivery_address: !form.fieldServiceRequested && form.fulfillment === "delivery" ? form.deliveryAddress : null,
       delivery_notes: !form.fieldServiceRequested && form.fulfillment === "delivery" ? form.deliveryNotes : null,
-      name: form.name, phone: form.phone, email: form.email, preferred_time: form.preferredTime,
+      name: form.name, phone: form.phone, email: form.email.trim(), preferred_time: form.preferredTime,
       notes: form.notes, photo_url: form.photoUrl, assemblies: form.assemblies,
       machine_id: customer && form.machineId ? form.machineId : null,
       photos: customer && form.photos?.length ? form.photos : null,

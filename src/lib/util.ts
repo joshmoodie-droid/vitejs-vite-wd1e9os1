@@ -9,6 +9,11 @@ export function areasMatch(requestLocation, supplierArea) {
   return loc.includes(area) || area.includes(loc);
 }
 
+// Catches typos such as a missing "@" or ".com"; it can't tell whether the inbox exists.
+export function isValidEmail(email) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test((email || "").trim());
+}
+
 export function slugify(label) {
   return label.trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || `item_${Date.now()}`;
 }

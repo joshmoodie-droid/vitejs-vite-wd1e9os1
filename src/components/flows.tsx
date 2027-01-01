@@ -4,7 +4,7 @@
 
 import { Fragment, useEffect, useRef } from "react";
 import { Send, Clock, ChevronLeft, ChevronRight, MapPin, User, Wrench, Gauge, Droplet, Truck, ClipboardList, Plus, ArrowLeft } from "lucide-react";
-import { areasMatch } from "../lib/util";
+import { areasMatch, isValidEmail } from "../lib/util";
 import { calcEstimate, combinedTotal, calcBookingEstimate } from "../lib/pricing";
 import { emptyBookingForm } from "../lib/forms";
 import { URGENCY, EQUIPMENT_TYPES, JOB_ISSUES } from "../lib/catalog";
@@ -165,8 +165,8 @@ export function CustomerFlow({ form, update, errors, step, next, back, submit, u
         <div className="text-orange-500 text-xs font-bold tracking-widest uppercase mb-3 flex items-center justify-center gap-2">
           <Droplet className="w-3.5 h-3.5" /> Hydraulic Hose Quote Service
         </div>
-        <h1 className="text-3xl md:text-4xl font-extrabold text-white mb-2">Get Competing Hose Quotes</h1>
-        <p className="text-neutral-400 max-w-lg mx-auto">Submit your requirements once and hear back from multiple suppliers.</p>
+        <h1 className="text-3xl md:text-4xl font-extrabold text-white mb-2">Get a Hose Quote</h1>
+        <p className="text-neutral-400 max-w-lg mx-auto">Compare indicative prices, choose a supplier, and they'll confirm your quote.</p>
       </div>
 
       <div className="bg-neutral-900 border border-neutral-800 rounded-xl p-5 mb-6 flex items-center justify-between">
@@ -294,10 +294,10 @@ export function CustomerFlow({ form, update, errors, step, next, back, submit, u
             </Field>
             <div className="grid grid-cols-2 gap-4">
               <Field label="Phone" error={errors.phone}>
-                <input placeholder="e.g. 0412 345 678" className={inputClass(errors.phone)} value={form.phone} onChange={(e) => update("phone", e.target.value)} />
+                <input type="tel" autoComplete="tel" placeholder="e.g. 0412 345 678" className={inputClass(errors.phone)} value={form.phone} onChange={(e) => update("phone", e.target.value)} />
               </Field>
               <Field label="Email" error={errors.email}>
-                <input placeholder="e.g. john@example.com" className={inputClass(errors.email)} value={form.email} onChange={(e) => update("email", e.target.value)} />
+                <input type="email" autoComplete="email" placeholder="e.g. john@example.com" className={inputClass(errors.email)} value={form.email} onChange={(e) => update("email", e.target.value)} />
               </Field>
             </div>
             <Field label="Preferred Date / Time" hint="When would you like the service?">
@@ -434,6 +434,8 @@ export function BookingFlow({ customer, suppliers, pricingBySupplier, quotes, on
       if (!form.phone && !form.email) {
         e.phone = "Enter at least a phone number or email.";
         e.email = "Enter at least a phone number or email.";
+      } else if (form.email && !isValidEmail(form.email)) {
+        e.email = "Check the email address, it doesn't look right.";
       }
     }
     setErrors(e);
@@ -450,7 +452,7 @@ export function BookingFlow({ customer, suppliers, pricingBySupplier, quotes, on
     const when = form.slotStart ? slotLabel(form.slotStart)
       : form.afterHours && form.afterHoursDate ? `After-hours callout, ${dayLabel(form.afterHoursDate)} (${form.afterHoursWhen.toLowerCase()})`
       : "";
-    const record = { id, ...form, preferredTime: [when, form.preferredTime].filter(Boolean).join(" — ") };
+    const record = { id, ...form, email: form.email.trim(), preferredTime: [when, form.preferredTime].filter(Boolean).join(" — ") };
     const pricing = pricingBySupplier[form.selectedSupplierId];
     const est = calcBookingEstimate(form, pricing);
     const newQuote = est ? {
@@ -655,10 +657,10 @@ export function BookingFlow({ customer, suppliers, pricingBySupplier, quotes, on
             </Field>
             <div className="grid grid-cols-2 gap-4">
               <Field label="Phone" error={errors.phone}>
-                <input placeholder="e.g. 0412 345 678" className={inputClass(errors.phone)} value={form.phone} onChange={(e) => update("phone", e.target.value)} />
+                <input type="tel" autoComplete="tel" placeholder="e.g. 0412 345 678" className={inputClass(errors.phone)} value={form.phone} onChange={(e) => update("phone", e.target.value)} />
               </Field>
               <Field label="Email" error={errors.email}>
-                <input placeholder="e.g. john@example.com" className={inputClass(errors.email)} value={form.email} onChange={(e) => update("email", e.target.value)} />
+                <input type="email" autoComplete="email" placeholder="e.g. john@example.com" className={inputClass(errors.email)} value={form.email} onChange={(e) => update("email", e.target.value)} />
               </Field>
             </div>
             <Field label="Anything we should know about timing? (optional)" hint={form.slotStart ? `Your time: ${slotLabel(form.slotStart)}` : form.afterHours && form.afterHoursDate ? `After-hours callout on ${dayLabel(form.afterHoursDate)}` : "e.g. best to call first, gate opens at 7"}>
