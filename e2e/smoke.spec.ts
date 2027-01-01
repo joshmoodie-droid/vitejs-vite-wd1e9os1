@@ -66,7 +66,7 @@ test("parts catalogue lists categories with photos and leads to a supplier", asy
   await page.getByRole("button", { name: "All parts" }).click();
   await page.getByRole("button", { name: "Hose assemblies" }).click();
   await page.getByRole("button", { name: "Get a hose assembly quote" }).click();
-  await expect(page.getByRole("heading", { name: "Get Competing Hose Quotes" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Get a Hose Quote" })).toBeVisible();
 });
 
 test("/parts opens the catalogue directly", async ({ page }) => {
@@ -79,7 +79,7 @@ test("quote wizard opens and step 1 renders + takes input", async ({ page }) => 
   await page.getByRole("button", { name: /Get a Hose Quote/ }).click();
 
   await expect(
-    page.getByRole("heading", { name: "Get Competing Hose Quotes" }),
+    page.getByRole("heading", { name: "Get a Hose Quote" }),
   ).toBeVisible();
   await expect(page.getByText(/Step 1 of 3/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Hydraulic Oil" })).toBeVisible();
@@ -90,6 +90,25 @@ test("quote wizard opens and step 1 renders + takes input", async ({ page }) => 
     .first()
     .selectOption({ label: "2-wire braid (SAE 100R2)" });
   await expect(page.locator("select").first()).toHaveValue(/100R2/);
+});
+
+test("a mistyped email address is caught before anything is sent", async ({ page }) => {
+  let sent = 0;
+  await page.route(/\/rpc\/create_/, (route) => { sent++; return route.abort(); });
+  await page.goto("/");
+  await page.getByRole("button", { name: /Book a Field Service Job/ }).click();
+  await page.locator("select").nth(0).selectOption({ index: 1 });
+  await page.locator("select").nth(1).selectOption({ index: 1 });
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByPlaceholder("Full address or suburb where the job is").fill("Maroochydore");
+  await page.getByRole("button", { name: /Emergency/ }).click(); // no time slot needed
+  await page.getByRole("button", { name: /^Supplier 1/ }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByPlaceholder("e.g. John Smith").fill("Test Person");
+  await page.getByPlaceholder("e.g. john@example.com").fill("test@example");
+  await page.getByRole("button", { name: "Send Booking Request" }).click();
+  await expect(page.getByText("Check the email address, it doesn't look right.")).toBeVisible();
+  expect(sent).toBe(0);
 });
 
 test("booking wizard opens", async ({ page }) => {
